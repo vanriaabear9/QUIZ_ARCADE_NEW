@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { useAuth } from '@/components/auth';
 import { art, PixelArt, PlayerIcon } from '@/components/pixel';
-import { Pixel, Screen, T } from '@/components/ui';
+import { Grid, Pixel, Screen, T } from '@/components/ui';
 import { playerIcons } from '@/data/mock';
 import type { Role } from '@/db/queries';
 import { colors, radius } from '@/theme';
@@ -30,6 +30,7 @@ export default function Landing() {
         </T>
       </View>
 
+      <Grid min={150}>
       {choices.map((c) => {
         const ic = playerIcons.find((i) => i.name === c.icon)!;
         return (
@@ -39,9 +40,9 @@ export default function Landing() {
             accessibilityLabel={c.title}
             onPress={() => router.push({ pathname: '/login', params: { role: c.role } })}
             style={({ pressed }) => ({
-              flexDirection: 'row',
+              flex: 1,
               alignItems: 'center',
-              gap: 16,
+              gap: 12,
               padding: 18,
               borderRadius: radius.xl,
               borderWidth: 2,
@@ -60,20 +61,21 @@ export default function Landing() {
               }}>
               <PlayerIcon pat={ic.pat} color={c.accent} size={8} />
             </View>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Pixel size={12} color={c.accent}>
+            <View style={{ gap: 6, alignItems: 'center' }}>
+              <Pixel size={12} color={c.accent} style={{ textAlign: 'center' }}>
                 {c.title}
               </Pixel>
-              <T size={14} color={colors.soft}>
+              <T size={14} color={colors.soft} style={{ textAlign: 'center' }}>
                 {c.blurb}
               </T>
             </View>
-            <T size={24} color={c.accent}>
-              ›
+            <T size={13} weight="bold" color={c.accent}>
+              START ›
             </T>
           </Pressable>
         );
       })}
+      </Grid>
     </Screen>
   );
 }

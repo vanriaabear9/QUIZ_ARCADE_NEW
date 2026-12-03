@@ -286,24 +286,157 @@ export async function addQuizSet(db: SQLiteDatabase, classId: number, title: str
 
 /* ---------- Scores and leaderboards ---------- */
 
-export type LeaderRow = { student_id: number; nickname: string; icon: string; score: number; rank: number };
+export type LeaderRow = {
+  student_id: number;
+  nickname: string;
+  icon: string;
+  /** Best single run score in the chosen time and game. */
+  score: number;
+  /** The game that best run was played in. */
+  game: string;
+  rank: number;
+  /** The student's coins from every class, and the level they add up to. */
+  coins: number;
+  level: number;
+};
 
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Saves a finished run. Only counts for students who are in the quiz set's class. */
 export async function recordScore(
   db: SQLiteDatabase,
-  f: { quizSetId: number; studentId: number; game: string; score: number; correct: number; total: number },
+  f: { quizSetId: number; studentId: number; game: string; score: number; correct: number; total: number; coins: number },
 ) {
   const set = await getQuizSet(db, f.quizSetId);
   if (!set || !(await getMembership(db, set.class_id, f.studentId))) return false;
   await db.runAsync(
-    `INSERT INTO scores (class_id, student_id, quiz_set_id, game, score, correct, total, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    set.class_id, f.studentId, set.id, f.game, f.score, f.correct, f.total, Date.now(),
+    `INSERT INTO scores (class_id, student_id, quiz_set_id, game, score, correct, total, coins, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    set.class_id, f.studentId, set.id, f.game, f.score, f.correct, f.total, f.coins, Date.now(),
   );
   notifyChange();
   return true;
+}
+
+export type RecentRun = {
+  id: number;
+  class_id: number;
+  class_name: string;
+  game: string;
+  score: number;
+  correct: number;
+  total: number;
+  coins: number;
+  created_at: number;
+};
+
+/** A student's latest finished runs from every class, newest first. */
+export async function recentRuns(db: SQLiteDatabase, studentId: number, limit = 5) {
+  return db.getAllAsync<RecentRun>(
+    `SELECT s.id, s.class_id, c.name AS class_name, s.game, s.score, s.correct, s.total, s.coins, s.created_at
+     FROM scores s JOIN classes c ON c.id = s.class_id
+     WHERE s.student_id = ?
+     ORDER BY s.created_at DESC
+     LIMIT ?`,
+    studentId, limit,
+  );
+}
+
+/** Best score and number of runs, from every class. */
+export async function studentTotals(db: SQLiteDatabase, studentId: number) {
+  const r = await db.getFirstAsync<{ runs: number; best: number | null; correct: number | null; total: number | null }>(
+    'SELECT COUNT(*) AS runs, MAX(score) AS best, SUM(correct) AS correct, SUM(total) AS total FROM scores WHERE student_id = ?',
+    studentId,
+  );
+  return { runs: r?.runs ?? 0, best: r?.best ?? 0, correct: r?.correct ?? 0, total: r?.total ?? 0 };
+}
+
+export type ClassActivity = {
+  id: number;
+  class_id: number;
+  class_name: string;
+  nickname: string;
+  icon: string;
+  game: string;
+  score: number;
+  correct: number;
+  total: number;
+  created_at: number;
+};
+
+/** The latest runs students finished in a teacher's classes, newest first. */
+export async function teacherActivity(db: SQLiteDatabase, teacherId: number, limit = 6) {
+  return db.getAllAsync<ClassActivity>(
+    `SELECT s.id, s.class_id, c.name AS class_name, m.nickname, m.icon, s.game, s.score, s.correct, s.total, s.created_at
+     FROM scores s
+     JOIN classes c ON c.id = s.class_id
+     JOIN members m ON m.class_id = s.class_id AND m.student_id = s.student_id
+     WHERE c.teacher_id = ?
+     ORDER BY s.created_at DESC
+     LIMIT ?`,
+    teacherId, limit,
+  );
+}
+
+/** Counts for the teacher home page: quiz sets, and games played this week in their classes. */
+export async function teacherTotals(db: SQLiteDatabase, teacherId: number) {
+  const sets = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM quiz_sets q JOIN classes c ON c.id = q.class_id WHERE c.teacher_id = ?',
+    teacherId,
+  );
+  const week = await db.getFirstAsync<{ n: number; correct: number | null; total: number | null }>(
+    `SELECT COUNT(*) AS n, SUM(s.correct) AS correct, SUM(s.total) AS total
+     FROM scores s JOIN classes c ON c.id = s.class_id
+     WHERE c.teacher_id = ? AND s.created_at >= ?`,
+    teacherId, Date.now() - WEEK_MS,
+  );
+  return {
+    sets: sets?.n ?? 0,
+    runsThisWeek: week?.n ?? 0,
+    accuracyThisWeek: week?.total ? Math.round(((week.correct ?? 0) / week.total) * 100) : null,
+  };
+}
+
+/* ---------- Coins and level ---------- */
+
+/** Coins for one run: 10 per correct answer, plus 1 for every 100 points. */
+export function coinsForRun(score: number, correct: number) {
+  return correct * 10 + Math.floor(score / 100);
+}
+
+/**
+ * Total coins needed to reach `level`. Each level costs 100 more than the last:
+ * level 2 at 100 coins, level 3 at 300, level 4 at 600, level 5 at 1000...
+ */
+export function coinsForLevel(level: number) {
+  return 50 * level * (level - 1);
+}
+
+export function levelForCoins(coins: number) {
+  let level = 1;
+  while (coinsForLevel(level + 1) <= coins) level++;
+  return level;
+}
+
+export type Wallet = {
+  coins: number;
+  level: number;
+  /** Coins earned inside the current level, and how many that level needs. */
+  intoLevel: number;
+  levelSize: number;
+};
+
+/** A student's coins from every class, and the level those coins add up to. */
+export async function getWallet(db: SQLiteDatabase, studentId: number): Promise<Wallet> {
+  const row = await db.getFirstAsync<{ coins: number | null }>('SELECT SUM(coins) AS coins FROM scores WHERE student_id = ?', studentId);
+  const coins = row?.coins ?? 0;
+  const level = levelForCoins(coins);
+  return {
+    coins,
+    level,
+    intoLevel: coins - coinsForLevel(level),
+    levelSize: coinsForLevel(level + 1) - coinsForLevel(level),
+  };
 }
 
 /**
@@ -313,20 +446,26 @@ export async function recordScore(
 export async function leaderboard(
   db: SQLiteDatabase,
   classId: number,
-  opts: { since?: number; game?: string; limit?: number } = {},
+  opts: { since?: number | 'all'; game?: string; limit?: number | null } = {},
 ): Promise<LeaderRow[]> {
-  const since = opts.since ?? Date.now() - WEEK_MS;
-  const rows = await db.getAllAsync<Omit<LeaderRow, 'rank'>>(
-    `SELECT m.student_id, m.nickname, m.icon, MAX(s.score) AS score
+  const since = opts.since === 'all' ? 0 : (opts.since ?? Date.now() - WEEK_MS);
+  const limit = opts.limit === null ? -1 : (opts.limit ?? 5); // -1 means no limit in SQLite
+  const g = opts.game ?? null;
+  const rows = await db.getAllAsync<Omit<LeaderRow, 'rank' | 'level'>>(
+    `SELECT m.student_id, m.nickname, m.icon, MAX(s.score) AS score,
+       (SELECT b.game FROM scores b
+         WHERE b.class_id = s.class_id AND b.student_id = m.student_id AND b.created_at >= ? AND (? IS NULL OR b.game = ?)
+         ORDER BY b.score DESC, b.created_at ASC LIMIT 1) AS game,
+       (SELECT COALESCE(SUM(c.coins), 0) FROM scores c WHERE c.student_id = m.student_id) AS coins
      FROM scores s
      JOIN members m ON m.class_id = s.class_id AND m.student_id = s.student_id
      WHERE s.class_id = ? AND s.created_at >= ? AND (? IS NULL OR s.game = ?)
      GROUP BY m.student_id
      ORDER BY score DESC, MIN(s.created_at) ASC
      LIMIT ?`,
-    classId, since, opts.game ?? null, opts.game ?? null, opts.limit ?? 5,
+    since, g, g, classId, since, g, g, limit,
   );
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }));
+  return rows.map((r, i) => ({ ...r, rank: i + 1, level: levelForCoins(r.coins) }));
 }
 
 export async function getLiveGame(db: SQLiteDatabase, classId: number) {

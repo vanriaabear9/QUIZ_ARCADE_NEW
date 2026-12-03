@@ -5,7 +5,7 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { useUser } from '@/components/auth';
 import { PlayerIcon } from '@/components/pixel';
-import { Button, Card, ErrorBox, inputStyle, LinkText, Pixel, Row, Screen, Steps, T, Well } from '@/components/ui';
+import { BackButton, Button, Card, ErrorBox, inputStyle, LinkText, Pixel, Row, Screen, Steps, T, Well } from '@/components/ui';
 import { playerIcons } from '@/data/mock';
 import { useLiveQuery } from '@/db/live';
 import { checkCode, classMembers, getClass, joinClass, type ClassInfo } from '@/db/queries';
@@ -66,11 +66,11 @@ export default function Join() {
   }
 
   return (
-    <Screen>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <LinkText label="‹ My classes" onPress={() => router.back()} />
-      </Row>
+    <Screen width="narrow">
       <View style={{ alignItems: 'center', gap: 6 }}>
+        <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 1 }}>
+          <BackButton label="My classes" onPress={() => router.back()} />
+        </View>
         <Pixel size={22}>QUIZ ARCADE</Pixel>
         <T color={colors.soft}>Student lobby</T>
         <Steps steps={steps} current={step} />

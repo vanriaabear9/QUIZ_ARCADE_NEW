@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { useUser } from '@/components/auth';
-import { Button, Card, Chip, LinkText, Pixel, ProgressBar, Row, Screen, T, Well } from '@/components/ui';
+import { BackButton, Button, Card, Chip, Grid, Pixel, ProgressBar, Row, Screen, Split, T, Well } from '@/components/ui';
 import { mostMissed, quizSet } from '@/data/mock';
 import { colors, fonts, radius } from '@/theme';
 
@@ -26,13 +26,15 @@ export default function TeacherPanel() {
 
   return (
     <Screen>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <LinkText label="‹ Back" onPress={() => router.back()} />
+      <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 8 }}>
+        <Row gap={12}>
+          <BackButton onPress={() => router.back()} />
+          <Pixel size={16}>TEACHER PANEL</Pixel>
+        </Row>
         <T size={13} color={colors.muted}>
           Teacher: {user.full_name}
         </T>
       </Row>
-      <Pixel size={16}>TEACHER PANEL</Pixel>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {sections.map((s) => (
@@ -52,6 +54,10 @@ export default function TeacherPanel() {
         ))}
       </ScrollView>
 
+      <Split
+        sideWidth={340}
+        sideMin={300}
+        main={
       <Card style={{ gap: 12 }}>
         <T size={20} weight="bold">
           Add a question
@@ -64,6 +70,7 @@ export default function TeacherPanel() {
         <TextInput value={question} onChangeText={setQuestion} multiline style={[input, { minHeight: 52 }]} placeholderTextColor={colors.dim} />
 
         <Label>Answers · tap the circle to mark the correct one</Label>
+        <Grid min={240} minCols={1} gap={10}>
         {options.map((o, i) => {
           const on = i === correct;
           return (
@@ -93,6 +100,7 @@ export default function TeacherPanel() {
             </View>
           );
         })}
+        </Grid>
 
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 6 }}>
@@ -118,7 +126,8 @@ export default function TeacherPanel() {
         </Row>
         <Button label="Finish quiz set" onPress={() => router.back()} />
       </Card>
-
+        }
+        side={
       <Card style={{ gap: 12 }}>
         <T size={20} weight="bold">
           Most missed questions
@@ -154,6 +163,8 @@ export default function TeacherPanel() {
           ))}
         </Row>
       </Card>
+        }
+      />
     </Screen>
   );
 }

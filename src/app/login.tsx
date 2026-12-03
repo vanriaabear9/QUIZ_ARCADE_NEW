@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { useAuth } from '@/components/auth';
 import { art, PixelArt } from '@/components/pixel';
-import { Button, Card, Chip, ErrorBox, Field, LinkText, Pixel, Row, Screen, T } from '@/components/ui';
+import { BackButton, Button, Card, Chip, ErrorBox, Field, LinkText, Pixel, Row, Screen, T } from '@/components/ui';
 import { MIN_PASSWORD, type Role } from '@/db/queries';
 import { colors } from '@/theme';
 
@@ -54,11 +54,11 @@ export default function Login() {
   const bad = (f: string) => error?.field === f;
 
   return (
-    <Screen>
-      <Row>
-        <LinkText label="‹ Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      </Row>
+    <Screen width="narrow">
       <View style={{ alignItems: 'center', gap: 8 }}>
+        <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 1 }}>
+          <BackButton label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
         <PixelArt rows={[...art.logo.rows]} palette={art.logo.palette} size={5} />
         <Pixel size={22}>QUIZ ARCADE</Pixel>
         <Pixel size={11} color={accent}>

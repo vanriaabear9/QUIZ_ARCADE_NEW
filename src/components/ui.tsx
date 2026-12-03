@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type StyleProp,
   type TextInputProps,
   type TextProps,
@@ -21,19 +22,133 @@ import { colors, fonts, radius, space } from '@/theme';
 
 /* ---------- Layout ---------- */
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+/** Screens wider than this get the laptop layout from the prototype: side panels next to the main content. */
+export const WIDE_BREAKPOINT = 860;
+const MAX_WIDTH = { wide: 1200, narrow: 720 } as const;
+
+export function useWide() {
+  return useWindowDimensions().width >= WIDE_BREAKPOINT;
+}
+
+/** Width the main column gets inside a <Split>, so game boards can size themselves to it. */
+export function useMainWidth(sideWidth = SIDE_WIDTH) {
+  const { width } = useWindowDimensions();
+  const content = Math.min(width, MAX_WIDTH.wide) - space.gutter * 2;
+  return width >= WIDE_BREAKPOINT ? content - sideWidth - SPLIT_GAP : content;
+}
+
+export function Screen({
+  children,
+  scroll = true,
+  width = 'wide',
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  /** 'wide' for dashboards and games (1200 px max), 'narrow' for forms like login and join (720 px max). */
+  width?: 'wide' | 'narrow';
+}) {
+  const box = [styles.content, { maxWidth: MAX_WIDTH[width] }];
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={box} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.content, { flex: 1 }]}>{children}</View>
+        <View style={[box, { flex: 1 }]}>{children}</View>
       )}
     </SafeAreaView>
   );
 }
+
+const SIDE_WIDTH = 300;
+const SPLIT_GAP = 20;
+
+/**
+ * Main content with a side panel, like the prototype (game board left, score and rules right).
+ * On narrow screens the side panel drops below the main content, laid out as a 2 column grid.
+ */
+export function Split({
+  main,
+  side,
+  sideWidth = SIDE_WIDTH,
+  sideMin = 150,
+}: {
+  main: ReactNode;
+  side: ReactNode;
+  sideWidth?: number;
+  /** Smallest width of a side card when the side panel turns into a grid on phones. */
+  sideMin?: number;
+}) {
+  const wide = useWide();
+  if (!side) return <View style={{ gap: 16 }}>{main}</View>;
+  if (!wide) {
+    return (
+      <View style={{ gap: 16 }}>
+        {main}
+        <Grid min={sideMin}>{side}</Grid>
+      </View>
+    );
+  }
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SPLIT_GAP }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 16 }}>{main}</View>
+      <View style={{ width: sideWidth, gap: 14 }}>{side}</View>
+    </View>
+  );
+}
+
+/**
+ * Cards in equal columns that wrap. Fits as many columns as `min` allows, never fewer than `minCols`.
+ * Wrap a child in <Grid.Full> to make it span the whole row.
+ */
+export function Grid({
+  children,
+  min = 160,
+  minCols = 2,
+  maxCols = 6,
+  gap = space.gap,
+  style,
+}: {
+  children: ReactNode;
+  min?: number;
+  minCols?: number;
+  maxCols?: number;
+  gap?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const [w, setW] = useState(0);
+  const items = flatten(children);
+  const fit = w ? Math.floor((w + gap) / (min + gap)) : minCols;
+  const cols = Math.max(1, Math.min(items.length || 1, Math.max(minCols, Math.min(maxCols, fit))));
+  const itemW = w ? (w - gap * (cols - 1)) / cols : undefined;
+  return (
+    <View
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      style={[{ flexDirection: 'row', flexWrap: 'wrap', gap, alignItems: 'stretch' }, style]}>
+      {items.map((child, i) => {
+        const full = (child as { type?: unknown }).type === GridFull;
+        return (
+          <View key={i} style={{ width: full ? '100%' : (itemW ?? `${Math.floor(100 / cols) - 3}%`) }}>
+            {child}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Children with fragments opened up, so <>a b</> counts as two grid items. */
+function flatten(nodes: ReactNode): ReactNode[] {
+  return Children.toArray(nodes).flatMap((c) =>
+    isValidElement<{ children?: ReactNode }>(c) && c.type === Fragment ? flatten(c.props.children) : [c],
+  );
+}
+
+function GridFull({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+Grid.Full = GridFull;
 
 export function Row({ children, gap = space.gap, style }: { children: ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) {
   return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
@@ -193,17 +308,46 @@ export function TopBar({
   onBack?: () => void;
   right?: ReactNode;
 }) {
-  const back = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return (
-    <View style={{ gap: 10 }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <LinkText label={`‹ ${backLabel}`} onPress={back} />
-        {right}
+    <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 8 }}>
+      <Row gap={12} style={{ flexShrink: 1 }}>
+        <BackButton label={backLabel} onPress={onBack} />
+        <Pixel size={16} color={color} style={{ flexShrink: 1 }}>
+          {title}
+        </Pixel>
       </Row>
-      <Pixel size={16} color={color}>
-        {title}
-      </Pixel>
-    </View>
+      {right}
+    </Row>
+  );
+}
+
+const ARROW = ['...X...', '..XX...', '.XXXXXX', 'XXXXXXX', '.XXXXXX', '..XX...', '...X...'];
+
+/**
+ * Square back button with a pixel arrow. Screen readers hear where it goes ("Back to My classes").
+ * Without `onPress` it goes back, or to the start page if there is nothing to go back to.
+ */
+export function BackButton({ label = 'Back', onPress }: { label?: string; onPress?: () => void }) {
+  const go = onPress ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label.toLowerCase().startsWith('back') ? label : `Back to ${label}`}
+      onPress={go}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: radius.md,
+        borderWidth: 2,
+        borderBottomWidth: pressed ? 2 : 4,
+        borderColor: pressed ? colors.yellow : colors.border,
+        backgroundColor: pressed ? colors.cardRaised : colors.card,
+        alignItems: 'center',
+        justifyContent: 'center',
+      })}>
+      <PixelArt rows={ARROW} palette={{ X: colors.yellow }} size={3} />
+    </Pressable>
   );
 }
 
@@ -441,7 +585,7 @@ export function Hint({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: space.gutter, gap: 16, paddingBottom: 40 },
+  content: { padding: space.gutter, gap: 16, paddingBottom: 40, width: '100%', alignSelf: 'center' },
   card: {
     backgroundColor: colors.card,
     borderWidth: 2,

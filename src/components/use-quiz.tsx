@@ -1,15 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { useAuth } from '@/components/auth';
 import { Button, Card, T } from '@/components/ui';
 import { questionsFor, SAMPLE_SUBJECT } from '@/data/question-bank';
 import { useLiveQuery } from '@/db/live';
-import { getQuizSet, recordScore } from '@/db/queries';
+import { coinsForRun, getQuizSet, getWallet, recordScore } from '@/db/queries';
 import { colors } from '@/theme';
 
 export type Option = { id: string; label: string; ok: boolean };
+export type Mistake = { q: string; yours: string; right: string; why: string };
 
 const IDS = ['a', 'b', 'c', 'd'];
 const PRAISE = ['Correct!', 'Nice one!', 'Great!'];
@@ -32,6 +34,8 @@ export function useQuiz(points = 100) {
   const [bestStreak, setBestStreak] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [last, setLast] = useState<{ text: string; ok: boolean } | null>(null);
+  /** Every question missed this run, for the review on the results screen. */
+  const [mistakes, setMistakes] = useState<Mistake[]>([]);
 
   const questions = questionsFor(quizSet?.bank);
   const title = quizSet?.title ?? `${SAMPLE_SUBJECT} sample`;
@@ -55,8 +59,23 @@ export function useQuiz(points = 100) {
     } else {
       setStreak(0);
       setLast({ text: `Not ${o.label}. Answer: ${q.options[q.answer]}`, ok: false });
+      setMistakes((m) => [...m, { q: q.text, yours: o.label, right: q.options[q.answer], why: q.why }]);
     }
     return o.ok;
+  }
+
+  /** Extra points from the game itself (like clearing lines in Tetris), on top of answer points. */
+  function addPoints(n: number) {
+    if (n > 0) setScore((s) => s + n);
+  }
+
+  /** The player ran out of time (or crashed) before answering. Counts as wrong and locks the question. */
+  function timeout(reason = 'Time up!') {
+    if (answered) return;
+    setPicked('timeout');
+    setStreak(0);
+    setLast({ text: `${reason} Answer: ${q.options[q.answer]}`, ok: false });
+    setMistakes((m) => [...m, { q: q.text, yours: `No answer (${reason.replace(/[!.]$/, '').toLowerCase()})`, right: q.options[q.answer], why: q.why }]);
   }
 
   function next() {
@@ -67,10 +86,14 @@ export function useQuiz(points = 100) {
   }
 
   async function showResults(game: string) {
-    // Runs from a class quiz set count toward that class leaderboard.
+    // Runs from a class quiz set count toward that class leaderboard, and earn coins.
+    const coins = coinsForRun(score, correct);
+    let saved = false;
+    let levelBefore = 0;
     if (quizSet && user?.role === 'student' && score > 0) {
       try {
-        await recordScore(db, { quizSetId: quizSet.id, studentId: user.id, game, score, correct, total });
+        levelBefore = (await getWallet(db, user.id)).level;
+        saved = await recordScore(db, { quizSetId: quizSet.id, studentId: user.id, game, score, correct, total, coins });
       } catch {
         // A failed save should not block the results screen.
       }
@@ -84,6 +107,10 @@ export function useQuiz(points = 100) {
         total: String(total),
         streak: String(bestStreak),
         set: title,
+        coins: saved ? String(coins) : '0',
+        answered: String(picked !== null ? index + 1 : index),
+        mistakes: JSON.stringify(mistakes),
+        ...(saved ? { levelBefore: String(levelBefore) } : {}),
         ...(quizSet ? { classId: String(quizSet.class_id) } : {}),
       },
     });
@@ -108,6 +135,8 @@ export function useQuiz(points = 100) {
     correct,
     last,
     pick,
+    timeout,
+    addPoints,
     next,
     showResults,
   };
@@ -115,25 +144,49 @@ export function useQuiz(points = 100) {
 
 export type Quiz = ReturnType<typeof useQuiz>;
 
-/** Shown once a question is answered: the explanation and "Next question" (or "See results" on the last one). */
+/**
+ * Shown once a question is answered: the explanation and "Next question" (or "See results" on the last one).
+ * On a computer, pressing Enter does the same as the button.
+ */
 export function NextQuestion({ quiz, game, onNext }: { quiz: Quiz; game: string; onNext?: () => void }) {
-  if (!quiz.answered) return null;
+  const visible = quiz.answered;
+  const used = useRef(false);
+
+  function go() {
+    if (used.current) return; // Enter and a click at the same time should only move on once
+    used.current = true;
+    if (quiz.isLast) {
+      quiz.showResults(game);
+    } else {
+      quiz.next();
+      onNext?.();
+    }
+  }
+  const goRef = useRef(go);
+  goRef.current = go;
+
+  useEffect(() => {
+    if (!visible) return;
+    used.current = false;
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.repeat) {
+        e.preventDefault();
+        goRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible]);
+
+  if (!visible) return null;
+  const enter = Platform.OS === 'web' ? '  ⏎ Enter' : '';
   return (
     <Card borderColor={quiz.last?.ok ? colors.green : colors.red} style={{ gap: 12, padding: 14 }}>
       <T size={14} color={colors.soft}>
         {quiz.question.why}
       </T>
-      {quiz.isLast ? (
-        <Button label="See results" onPress={() => quiz.showResults(game)} />
-      ) : (
-        <Button
-          label="Next question"
-          onPress={() => {
-            quiz.next();
-            onNext?.();
-          }}
-        />
-      )}
+      <Button label={`${quiz.isLast ? 'See results' : 'Next question'}${enter}`} onPress={go} />
     </Card>
   );
 }

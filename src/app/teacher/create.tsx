@@ -30,7 +30,7 @@ export default function CreateClass() {
   const bad = (f: string) => error?.field === f;
 
   return (
-    <Screen>
+    <Screen width="narrow">
       <TopBar title="CREATE CLASS" color={colors.yellow} backLabel="My classes" />
       <Card style={{ gap: 14 }}>
         <T size={14} color={colors.soft}>

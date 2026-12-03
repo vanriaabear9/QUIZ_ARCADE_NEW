@@ -7,7 +7,7 @@ import { Pressable, Share, View } from 'react-native';
 import { useUser } from '@/components/auth';
 import { iconByName } from '@/components/classes';
 import { PlayerIcon } from '@/components/pixel';
-import { Button, Card, CodeTiles, ErrorBox, Eyebrow, Field, Hint, Row, Screen, T, Toggle, TopBar, Well } from '@/components/ui';
+import { Button, Card, CodeTiles, ErrorBox, Eyebrow, Field, Grid, Hint, Row, Screen, Split, T, Toggle, TopBar, Well } from '@/components/ui';
 import { useLiveQuery } from '@/db/live';
 import { addQuizSet, classMembers, getClass, quizSets, removeMember, setAccepting } from '@/db/queries';
 import { colors, radius } from '@/theme';
@@ -67,26 +67,11 @@ export default function TeacherClass() {
         {cls.subject} · {cls.section}
       </T>
 
-      {/* Code */}
-      <Card style={{ gap: 12, alignItems: 'center' }}>
-        <Eyebrow>Class code</Eyebrow>
-        <CodeTiles code={cls.code} />
-        <T size={14} color={colors.soft} style={{ textAlign: 'center' }}>
-          Students open Quiz Arcade › Join a class ·{' '}
-          <T size={14} weight="bold" color={cls.accepting ? colors.green : colors.red}>
-            {cls.accepting ? 'Open' : 'Closed'}
-          </T>
-        </T>
-        <Row gap={8}>
-          <Button label={copied ? 'Copied!' : 'Copy'} variant={copied ? 'outline' : 'secondary'} onPress={copy} />
-          <Button
-            label="Share"
-            variant="secondary"
-            onPress={() => Share.share({ message: `Join my Quiz Arcade class "${cls.name}" with code ${cls.code}` })}
-          />
-        </Row>
-      </Card>
-
+      <Split
+        sideWidth={340}
+        sideMin={300}
+        main={
+          <>
       {/* Students */}
       <Card style={{ gap: 12 }}>
         <Row style={{ justifyContent: 'space-between' }}>
@@ -105,12 +90,13 @@ export default function TeacherClass() {
             </T>
           </Well>
         ) : (
-          members.map((m) => {
+          <Grid min={170} gap={8}>
+          {members.map((m) => {
             const ic = iconByName(m.icon);
             return (
               <Row key={m.student_id} style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 }}>
                 <PlayerIcon pat={ic.pat} color={ic.color} size={4} />
-                <T style={{ flex: 1 }}>{m.nickname}</T>
+                <T style={{ flex: 1 }} numberOfLines={1}>{m.nickname}</T>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${m.nickname} from class`}
@@ -120,7 +106,8 @@ export default function TeacherClass() {
                 </Pressable>
               </Row>
             );
-          })
+          })}
+          </Grid>
         )}
       </Card>
 
@@ -134,7 +121,8 @@ export default function TeacherClass() {
             No quiz sets yet. Add one below and it shows up for every student in this class.
           </T>
         ) : (
-          sets.map((s) => (
+          <Grid min={220} gap={8}>
+          {sets.map((s) => (
             <Pressable
               key={s.id}
               accessibilityRole="button"
@@ -152,7 +140,8 @@ export default function TeacherClass() {
                 </T>
               </Row>
             </Pressable>
-          ))
+          ))}
+          </Grid>
         )}
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 3 }}>
@@ -172,8 +161,33 @@ export default function TeacherClass() {
         <ErrorBox text={quizSetError?.text} />
         <Button label="Add quiz set" variant="outline" onPress={saveSet} />
       </Card>
-
+          </>
+        }
+        side={
+          <>
+      {/* Code */}
+      <Card style={{ gap: 12, alignItems: 'center' }}>
+        <Eyebrow>Class code</Eyebrow>
+        <CodeTiles code={cls.code} />
+        <T size={14} color={colors.soft} style={{ textAlign: 'center' }}>
+          Students open Quiz Arcade › Join a class ·{' '}
+          <T size={14} weight="bold" color={cls.accepting ? colors.green : colors.red}>
+            {cls.accepting ? 'Open' : 'Closed'}
+          </T>
+        </T>
+        <Row gap={8}>
+          <Button label={copied ? 'Copied!' : 'Copy'} variant={copied ? 'outline' : 'secondary'} onPress={copy} />
+          <Button
+            label="Share"
+            variant="secondary"
+            onPress={() => Share.share({ message: `Join my Quiz Arcade class "${cls.name}" with code ${cls.code}` })}
+          />
+        </Row>
+      </Card>
       <Button label="Host a game for this class" onPress={() => router.push({ pathname: '/teacher/host', params: { classId: String(cls.id) } })} />
+          </>
+        }
+      />
       <Hint>The student list updates as students join on this device. Syncing between phones needs a server.</Hint>
     </Screen>
   );

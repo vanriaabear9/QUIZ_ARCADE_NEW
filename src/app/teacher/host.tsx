@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { useUser } from '@/components/auth';
 import { iconByName } from '@/components/classes';
 import { PlayerIcon } from '@/components/pixel';
-import { Button, Card, Chip, CodeTiles, Eyebrow, Pixel, Row, Screen, T, Toggle, TopBar } from '@/components/ui';
+import { Button, Card, Chip, CodeTiles, Eyebrow, Grid, Pixel, Row, Screen, Split, T, Toggle, TopBar } from '@/components/ui';
 import { hostGames } from '@/data/mock';
 import { useLiveQuery } from '@/db/live';
 import { classMembers, endLiveGame, getLiveGame, quizSets, startLiveGame, teacherClasses } from '@/db/queries';
@@ -67,12 +67,66 @@ export default function HostGame() {
 
       {cls && (
         <>
+          <Split
+            sideWidth={380}
+            sideMin={300}
+            main={
+              <>
+          <Card style={{ gap: 12 }} borderColor={live ? colors.cyan : colors.border}>
+            {live && (
+              <View style={{ gap: 4 }}>
+                <Pixel size={12} color={colors.cyan}>
+                  LIVE NOW
+                </Pixel>
+                <T size={14} color={colors.soft}>
+                  {gameLabel(live.game)} is open on every student&apos;s lobby in {cls.name}.
+                </T>
+              </View>
+            )}
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T size={18} weight="bold">
+                Players in class
+              </T>
+              <T weight="bold" color={colors.green}>
+                {members.length} joined
+              </T>
+            </Row>
+            {members.length === 0 ? (
+              <T size={14} color={colors.muted}>
+                No students yet. Share code {cls.code} so they can join.
+              </T>
+            ) : (
+              <Grid min={150} gap={8}>
+                {members.map((m) => {
+                  const ic = iconByName(m.icon);
+                  return (
+                    <Row key={m.student_id} style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 }}>
+                      <PlayerIcon pat={ic.pat} color={ic.color} size={4} />
+                      <T style={{ flex: 1 }} numberOfLines={1}>
+                        {m.nickname}
+                      </T>
+                    </Row>
+                  );
+                })}
+              </Grid>
+            )}
+            <Eyebrow>{live ? 'Switch game or end it' : 'Ready when you are'}</Eyebrow>
+            <Button
+              label={live ? `Restart with ${game}` : 'Start game for everyone'}
+              onPress={() => startLiveGame(db, cls.id, gameIds[game], set?.id ?? null)}
+            />
+            {live && <Button label="End game" variant="secondary" onPress={() => endLiveGame(db, cls.id)} />}
+          </Card>
+              </>
+            }
+            side={
+              <>
           {/* Class pick */}
           <Card style={{ gap: 12 }}>
             <T size={20} weight="bold">
               Pick a class
             </T>
-            <View style={{ gap: 8 }}>
+            <Grid min={260} minCols={1} gap={8}>
               {classes!.map((c) => {
                 const on = c.id === cls.id;
                 return (
@@ -104,7 +158,7 @@ export default function HostGame() {
                   </Pressable>
                 );
               })}
-            </View>
+            </Grid>
           </Card>
 
           {/* Setup */}
@@ -118,7 +172,7 @@ export default function HostGame() {
                 This class has no quiz sets yet. Add one on the class page.
               </T>
             ) : (
-              <View style={{ gap: 8 }}>
+              <Grid min={200} gap={8}>
                 {sets.map((s) => (
                   <Pressable
                     key={s.id}
@@ -137,7 +191,7 @@ export default function HostGame() {
                     </T>
                   </Pressable>
                 ))}
-              </View>
+              </Grid>
             )}
 
             <Label>Game</Label>
@@ -150,49 +204,9 @@ export default function HostGame() {
             <Toggle label="Unique nicknames and icons only" value={unique} onChange={setUnique} />
             <Toggle label="Filter bad words in nicknames" value={filter} onChange={setFilter} />
           </Card>
-
-          {/* Players */}
-          <Card style={{ gap: 12 }} borderColor={live ? colors.cyan : colors.border}>
-            {live && (
-              <View style={{ gap: 4 }}>
-                <Pixel size={12} color={colors.cyan}>
-                  LIVE NOW
-                </Pixel>
-                <T size={14} color={colors.soft}>
-                  {gameLabel(live.game)} is open on every student&apos;s lobby in {cls.name}.
-                </T>
-              </View>
-            )}
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T size={18} weight="bold">
-                Players in class
-              </T>
-              <T weight="bold" color={colors.green}>
-                {members.length} joined
-              </T>
-            </Row>
-            {members.length === 0 ? (
-              <T size={14} color={colors.muted}>
-                No students yet. Share code {cls.code} so they can join.
-              </T>
-            ) : (
-              members.map((m) => {
-                const ic = iconByName(m.icon);
-                return (
-                  <Row key={m.student_id} style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 }}>
-                    <PlayerIcon pat={ic.pat} color={ic.color} size={4} />
-                    <T style={{ flex: 1 }}>{m.nickname}</T>
-                  </Row>
-                );
-              })
-            )}
-            <Eyebrow>{live ? 'Switch game or end it' : 'Ready when you are'}</Eyebrow>
-            <Button
-              label={live ? `Restart with ${game}` : 'Start game for everyone'}
-              onPress={() => startLiveGame(db, cls.id, gameIds[game], set?.id ?? null)}
-            />
-            {live && <Button label="End game" variant="secondary" onPress={() => endLiveGame(db, cls.id)} />}
-          </Card>
+              </>
+            }
+          />
         </>
       )}
     </Screen>
