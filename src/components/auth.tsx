@@ -2,6 +2,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import * as q from '@/db/queries';
+import { startRealtime } from '@/db/remote';
+import { isRemote } from '@/lib/supabase';
 import type { Role, User } from '@/db/queries';
 
 type Auth = {
@@ -21,6 +23,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     q.getSessionUser(db).then(setUser, () => setUser(null));
   }, [db]);
+
+  // With Supabase, listen for changes other devices make (students joining, scores, live games).
+  useEffect(() => {
+    if (isRemote && user) startRealtime();
+  }, [user]);
 
   const value: Auth = {
     user,

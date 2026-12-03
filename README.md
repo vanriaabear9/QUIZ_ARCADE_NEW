@@ -15,15 +15,30 @@ Scan the QR code with the Expo Go app (Android) or the Camera app (iOS).
 
 ## Status
 
-Prototype with local accounts. Students and teachers sign up and log in; accounts, classes, members,
-quiz sets and live games are saved in an on-device SQLite database (`expo-sqlite`). Passwords are
-stored as salted, iterated SHA-256 hashes (`expo-crypto`), never as plain text.
+The app runs in one of two modes:
 
-Everything lives on one phone. A teacher on one phone and a student on another do not see each
-other yet; that needs a server.
+- **Local mode** (no `.env` keys): accounts, classes, quiz sets, live games and scores are saved in an
+  on-device SQLite database (`expo-sqlite`). Passwords are salted and hashed (`expo-crypto`). Everything
+  lives on one phone or browser.
+- **Supabase mode** (keys in `.env`): the same data lives in Supabase, so a teacher and students on
+  different phones share classes, codes, live games and leaderboards. Screens update live through
+  Supabase Realtime. Logins use Supabase Auth.
 
-Class leaderboards are real: every finished run from a class lobby is saved, and the board ranks
-each student by their best single run in the last 7 days (Results can filter to one game).
+### Turning on Supabase
+
+1. Make a free project at supabase.com.
+2. **SQL Editor > New query**: paste all of `supabase/schema.sql` and press **Run**. It creates the tables,
+   the security rules, live updates and the open Teacher Van class (code `VANFUN`).
+3. **Authentication > Sign In / Providers > Email**: turn **off** "Confirm email". Usernames are turned
+   into made up emails behind the scenes, so there is no inbox to confirm.
+4. Copy `.env.example` to `.env` and paste the **Project URL** and the **publishable** key
+   (Project Settings > API Keys). Never use the secret / service_role key.
+5. Restart Expo with `npx expo start -c`.
+
+Accounts made in local mode stay on that device; make new accounts once Supabase is on.
+
+Teachers write their own questions in the question editor (type them, import CSV, or start from a
+subject's sample questions). A set with no questions yet plays its sample bank.
 
 All five games are real, playable arcade games. Each question's four answers are tied to colored
 A to D letters inside the game, and every game has a reading countdown, lives, a side panel with
@@ -42,7 +57,7 @@ Results show your real mistakes, and the full class leaderboard (`/leaderboard`)
 and filters for this week or all time and for each game.
 
 The sample questions (10 each for Logic, Math, Science, Programming and English) live in
-`src/data/question-bank.ts`. Quiz sets a teacher creates have no saved questions yet, so they play the Logic sample.
+`src/data/question-bank.ts`.
 
 Every class has one 6 character code that students enter once. The ready-made open class
 **Teacher Van** (code `VANFUN`) is open to every student and has one quiz set per subject.
@@ -63,12 +78,13 @@ Every class has one 6 character code that students enter once. The ready-made op
 | `/teacher/create` | Create class |
 | `/teacher/class/[id]` | Class page: code, students, accept switch, quiz sets |
 | `/teacher/host` | Host a game for a class |
-| `/teacher/questions` | Question editor (add question, most missed) |
+| `/teacher/questions?setId=` | Question editor: write, edit, reorder, delete, CSV import, sample questions |
 
 ## Layout
 
 - `src/app/` routes (every file is a screen)
-- `src/db/` SQLite schema and seed data, queries, password hashing, live query hook
+- `src/db/` SQLite schema and seed data, queries (local), `remote.ts` (Supabase), password hashing, live query hook
+- `src/lib/supabase.ts` Supabase client; `supabase/schema.sql` the Supabase database setup
 - `src/components/use-quiz.tsx` runs a quiz set inside a game (answer, Next question, mistakes, coins, results)
 - `src/components/game-ui.tsx` shared game pieces: question with A to D choices, reading countdown, arcade buttons
 - `src/components/controls.tsx` arcade D-pad with key labels and press animation

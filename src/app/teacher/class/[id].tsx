@@ -19,7 +19,6 @@ export default function TeacherClass() {
   const user = useUser();
   const [copied, setCopied] = useState(false);
   const [title, setTitle] = useState('');
-  const [count, setCount] = useState('10');
   const [quizSetError, setQuizSetError] = useState<{ text: string; field?: string } | null>(null);
 
   const data = useLiveQuery(`teacher-class:${classId}`, async (d) => {
@@ -54,10 +53,12 @@ export default function TeacherClass() {
   }
 
   async function saveSet() {
-    const r = await addQuizSet(db, classId, title, count);
+    const r = await addQuizSet(db, classId, title);
     if (!r.ok) return setQuizSetError({ text: r.error, field: r.field });
     setQuizSetError(null);
     setTitle('');
+    // straight to the editor so the teacher can write the questions
+    router.push({ pathname: '/teacher/questions', params: { setId: String(r.id) } });
   }
 
   return (
@@ -127,12 +128,12 @@ export default function TeacherClass() {
               key={s.id}
               accessibilityRole="button"
               accessibilityLabel={`Edit questions for ${s.title}`}
-              onPress={() => router.push({ pathname: '/teacher/questions', params: { set: s.title, count: String(s.question_count) } })}>
+              onPress={() => router.push({ pathname: '/teacher/questions', params: { setId: String(s.id) } })}>
               <Row style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 12 }}>
                 <View style={{ flex: 1 }}>
                   <T weight="bold">{s.title}</T>
-                  <T size={13} color={colors.soft}>
-                    {s.question_count} questions
+                  <T size={13} color={s.question_count ? colors.soft : colors.orange}>
+                    {s.question_count ? `${s.question_count} questions` : s.bank ? 'Sample questions' : 'No questions yet'}
                   </T>
                 </View>
                 <T size={13} weight="bold" color={colors.yellow}>
@@ -143,23 +144,9 @@ export default function TeacherClass() {
           ))}
           </Grid>
         )}
-        <Row style={{ alignItems: 'flex-start' }}>
-          <View style={{ flex: 3 }}>
-            <Field label="New quiz set" value={title} onChangeText={setTitle} placeholder="e.g. Logic Gates Basics" error={quizSetError?.field === 'title'} maxLength={40} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Questions"
-              value={count}
-              onChangeText={(t) => setCount(t.replace(/\D/g, ''))}
-              keyboardType="number-pad"
-              maxLength={3}
-              error={quizSetError?.field === 'count'}
-            />
-          </View>
-        </Row>
+        <Field label="New quiz set" value={title} onChangeText={setTitle} placeholder="e.g. Logic Gates Basics" error={quizSetError?.field === 'title'} maxLength={40} />
         <ErrorBox text={quizSetError?.text} />
-        <Button label="Add quiz set" variant="outline" onPress={saveSet} />
+        <Button label="Add quiz set and write questions" variant="outline" onPress={saveSet} />
       </Card>
           </>
         }

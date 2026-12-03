@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { questionBank, type Subject } from '@/data/question-bank';
 
 export const DATABASE_NAME = 'quiz-arcade.db';
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 
 /** The ready-made open class every student can join without a teacher's code. */
 export const OPEN_CLASS = {
@@ -135,6 +135,11 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   if (current < 4) {
     // Version 4: every saved run also stores the coins it earned. Coins add up to the student's level.
     await db.execAsync('ALTER TABLE scores ADD COLUMN coins INTEGER NOT NULL DEFAULT 0');
+  }
+
+  if (current < 5) {
+    // Version 5: teachers write their own questions. Stored as JSON on the quiz set.
+    await db.execAsync('ALTER TABLE quiz_sets ADD COLUMN questions TEXT');
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

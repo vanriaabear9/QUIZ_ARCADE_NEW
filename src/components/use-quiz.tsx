@@ -37,7 +37,8 @@ export function useQuiz(points = 100) {
   /** Every question missed this run, for the review on the results screen. */
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
 
-  const questions = questionsFor(quizSet?.bank);
+  // The teacher's own questions when the set has some, otherwise its sample bank.
+  const questions = quizSet?.questions?.length ? quizSet.questions : questionsFor(quizSet?.bank);
   const title = quizSet?.title ?? `${SAMPLE_SUBJECT} sample`;
   const total = questions.length;
   const q = questions[Math.min(index, total - 1)];
