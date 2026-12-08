@@ -28,7 +28,7 @@ export type StudentClass = ClassInfo & { nickname: string; icon: string };
 export type Member = { student_id: number; nickname: string; icon: string; joined_at: number };
 /**
  * `bank` names a sample question bank (see src/data/question-bank.ts).
- * `questions` are the teacher's own questions; when there are none the set plays its bank, or the Logic sample.
+ * `questions` come from the questions table, in order. When a set has none it plays its bank, or the Logic sample.
  */
 export type QuizSet = {
   id: number;
@@ -38,16 +38,35 @@ export type QuizSet = {
   bank: string | null;
   questions: Question[];
 };
-type RawQuizSet = Omit<QuizSet, 'questions'> & { questions: string | null };
+type RawQuizSet = Omit<QuizSet, 'questions'>;
+type QuestionRow = {
+  quiz_set_id: number;
+  text: string;
+  option_a: string;
+  option_b: string;
+  option_c: string;
+  option_d: string;
+  answer: number;
+  why: string;
+};
 
-function toQuizSet(r: RawQuizSet): QuizSet {
-  let questions: Question[] = [];
-  try {
-    questions = r.questions ? JSON.parse(r.questions) : [];
-  } catch {
-    questions = [];
+/** Loads the questions of the given sets from the questions table and attaches them in order. */
+async function withQuestions(db: SQLiteDatabase, sets: RawQuizSet[]): Promise<QuizSet[]> {
+  if (!sets.length) return [];
+  const ids = sets.map((s) => s.id);
+  const rows = await db.getAllAsync<QuestionRow>(
+    `SELECT quiz_set_id, text, option_a, option_b, option_c, option_d, answer, why
+     FROM questions WHERE quiz_set_id IN (${ids.map(() => '?').join(', ')})
+     ORDER BY quiz_set_id, position, id`,
+    ...ids,
+  );
+  const bySet = new Map<number, Question[]>();
+  for (const r of rows) {
+    const list = bySet.get(r.quiz_set_id) ?? [];
+    list.push({ text: r.text, options: [r.option_a, r.option_b, r.option_c, r.option_d], answer: r.answer, why: r.why });
+    bySet.set(r.quiz_set_id, list);
   }
-  return { ...r, questions };
+  return sets.map((s) => ({ ...s, questions: bySet.get(s.id) ?? [] }));
 }
 export type LiveGame = { class_id: number; game: string; quiz_set_id: number | null; started_at: number };
 
@@ -301,19 +320,19 @@ export async function removeMember(db: SQLiteDatabase, classId: number, studentI
 export async function quizSets(db: SQLiteDatabase, classId: number): Promise<QuizSet[]> {
   if (isRemote) return R.quizSets(classId);
   const rows = await db.getAllAsync<RawQuizSet>(
-    'SELECT id, class_id, title, question_count, bank, questions FROM quiz_sets WHERE class_id = ? ORDER BY created_at, id',
+    'SELECT id, class_id, title, question_count, bank FROM quiz_sets WHERE class_id = ? ORDER BY created_at, id',
     classId,
   );
-  return rows.map(toQuizSet);
+  return withQuestions(db, rows);
 }
 
 export async function getQuizSet(db: SQLiteDatabase, id: number): Promise<QuizSet | null> {
   if (isRemote) return R.getQuizSet(id);
   const r = await db.getFirstAsync<RawQuizSet>(
-    'SELECT id, class_id, title, question_count, bank, questions FROM quiz_sets WHERE id = ?',
+    'SELECT id, class_id, title, question_count, bank FROM quiz_sets WHERE id = ?',
     id,
   );
-  return r ? toQuizSet(r) : null;
+  return r ? (await withQuestions(db, [r]))[0] : null;
 }
 
 /** A new, empty quiz set. The teacher adds questions in the question editor. */
@@ -323,8 +342,8 @@ export async function addQuizSet(db: SQLiteDatabase, classId: number, title: str
   if (t.length > 40) return { ok: false, field: 'title', error: 'Keep the title under 40 characters.' };
   if (isRemote) return R.addQuizSet(classId, t);
   const r = await db.runAsync(
-    'INSERT INTO quiz_sets (class_id, title, question_count, questions, created_at) VALUES (?, ?, 0, ?, ?)',
-    classId, t, '[]', Date.now(),
+    'INSERT INTO quiz_sets (class_id, title, question_count, created_at) VALUES (?, ?, 0, ?)',
+    classId, t, Date.now(),
   );
   notifyChange();
   return { ok: true, id: r.lastInsertRowId };
@@ -349,7 +368,18 @@ export async function saveQuestions(db: SQLiteDatabase, setId: number, questions
     why: q.why.trim(),
   }));
   if (isRemote) return R.saveQuestions(setId, clean);
-  await db.runAsync('UPDATE quiz_sets SET questions = ?, question_count = ? WHERE id = ?', JSON.stringify(clean), clean.length, setId);
+  // Replace the set's rows in one transaction, so a half saved list never shows up.
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM questions WHERE quiz_set_id = ?', setId);
+    for (const [i, q] of clean.entries()) {
+      await db.runAsync(
+        `INSERT INTO questions (quiz_set_id, position, text, option_a, option_b, option_c, option_d, answer, why)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        setId, i, q.text, q.options[0], q.options[1], q.options[2], q.options[3], q.answer, q.why,
+      );
+    }
+    await db.runAsync('UPDATE quiz_sets SET question_count = ? WHERE id = ?', clean.length, setId);
+  });
   notifyChange();
 }
 

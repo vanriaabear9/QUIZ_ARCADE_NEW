@@ -1,9 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { questionBank, type Subject } from '@/data/question-bank';
+import { questionBank, type Question, type Subject } from '@/data/question-bank';
 
 export const DATABASE_NAME = 'quiz-arcade.db';
-const DATABASE_VERSION = 5;
+const DATABASE_VERSION = 6;
 
 /** The ready-made open class every student can join without a teacher's code. */
 export const OPEN_CLASS = {
@@ -140,6 +140,48 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   if (current < 5) {
     // Version 5: teachers write their own questions. Stored as JSON on the quiz set.
     await db.execAsync('ALTER TABLE quiz_sets ADD COLUMN questions TEXT');
+  }
+
+  if (current < 6) {
+    // Version 6: questions get their own table, one row per question, instead of a JSON
+    // column on quiz_sets. Existing teacher questions are copied over, and the sample
+    // banks of the open class are stored as rows too.
+    await db.execAsync(`
+      CREATE TABLE questions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        quiz_set_id INTEGER NOT NULL REFERENCES quiz_sets(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        option_a TEXT NOT NULL,
+        option_b TEXT NOT NULL,
+        option_c TEXT NOT NULL,
+        option_d TEXT NOT NULL,
+        answer INTEGER NOT NULL CHECK (answer BETWEEN 0 AND 3),
+        why TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX questions_by_set ON questions (quiz_set_id, position);
+    `);
+
+    const sets = await db.getAllAsync<{ id: number; bank: string | null; questions: string | null }>(
+      'SELECT id, bank, questions FROM quiz_sets',
+    );
+    for (const set of sets) {
+      let list: Question[] = [];
+      try {
+        list = set.questions ? JSON.parse(set.questions) : [];
+      } catch {
+        list = [];
+      }
+      if (!list.length && set.bank && set.bank in questionBank) list = questionBank[set.bank as Subject];
+      for (const [i, q] of list.entries()) {
+        await db.runAsync(
+          `INSERT INTO questions (quiz_set_id, position, text, option_a, option_b, option_c, option_d, answer, why)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          set.id, i, q.text, q.options[0], q.options[1], q.options[2], q.options[3], q.answer, q.why ?? '',
+        );
+      }
+      await db.runAsync('UPDATE quiz_sets SET questions = NULL, question_count = ? WHERE id = ?', list.length, set.id);
+    }
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
