@@ -73,12 +73,15 @@ export function Split({
   side,
   sideWidth = SIDE_WIDTH,
   sideMin = 150,
+  sideMinCols = 2,
 }: {
   main: ReactNode;
   side: ReactNode;
   sideWidth?: number;
   /** Smallest width of a side card when the side panel turns into a grid on phones. */
   sideMin?: number;
+  /** Fewest columns of that grid. Use 1 for side cards too busy to sit two across on a phone. */
+  sideMinCols?: number;
 }) {
   const wide = useWide();
   if (!side) return <View style={{ gap: 16 }}>{main}</View>;
@@ -86,7 +89,7 @@ export function Split({
     return (
       <View style={{ gap: 16 }}>
         {main}
-        <Grid min={sideMin}>{side}</Grid>
+        <Grid min={sideMin} minCols={sideMinCols}>{side}</Grid>
       </View>
     );
   }
@@ -541,13 +544,19 @@ export function CodeTiles({ code, size = 'lg' }: { code: string; size?: 'lg' | '
     <View
       accessible
       accessibilityLabel={`Class code ${code.split('').join(' ')}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: lg ? 6 : 4 }}>
+      style={[
+        { flexDirection: 'row', alignItems: 'center', gap: lg ? 6 : 4 },
+        lg && { justifyContent: 'center', alignSelf: 'stretch' },
+      ]}>
       {code.split('').map((ch, i) => (
         <View
           key={i}
           style={{
-            width: lg ? 44 : 22,
-            height: lg ? 56 : 28,
+            // Tiles shrink to fit a narrow card instead of spilling out of it.
+            flexShrink: 1,
+            flexBasis: lg ? 44 : 22,
+            maxWidth: lg ? 44 : 22,
+            aspectRatio: lg ? 44 / 56 : 22 / 28,
             borderRadius: lg ? radius.md : 6,
             borderWidth: 2,
             borderColor: colors.yellow,

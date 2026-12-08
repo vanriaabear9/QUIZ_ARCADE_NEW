@@ -69,6 +69,7 @@ export default function TeacherClass() {
       </T>
 
       <Split
+        sideMinCols={1}
         sideWidth={340}
         sideMin={300}
         main={

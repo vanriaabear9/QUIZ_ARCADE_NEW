@@ -148,6 +148,7 @@ export default function QuestionEditor() {
       </Row>
 
       <Split
+        sideMinCols={1}
         sideWidth={340}
         sideMin={300}
         main={
