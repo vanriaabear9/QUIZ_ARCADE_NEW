@@ -13,29 +13,10 @@ npx expo start
 
 Scan the QR code with the Expo Go app (Android) or the Camera app (iOS).
 
-## Status
+## Data storage
 
-The app runs in one of two modes:
-
-- **Local mode** (no `.env` keys): accounts, classes, quiz sets, live games and scores are saved in an
-  on-device SQLite database (`expo-sqlite`). Passwords are salted and hashed (`expo-crypto`). Everything
-  lives on one phone or browser.
-- **Supabase mode** (keys in `.env`): the same data lives in Supabase, so a teacher and students on
-  different phones share classes, codes, live games and leaderboards. Screens update live through
-  Supabase Realtime. Logins use Supabase Auth.
-
-### Turning on Supabase
-
-1. Make a free project at supabase.com.
-2. **SQL Editor > New query**: paste all of `supabase/schema.sql` and press **Run**. It creates the tables,
-   the security rules, live updates and the open Teacher Van class (code `VANFUN`).
-3. **Authentication > Sign In / Providers > Email**: turn **off** "Confirm email". Usernames are turned
-   into made up emails behind the scenes, so there is no inbox to confirm.
-4. Copy `.env.example` to `.env` and paste the **Project URL** and the **publishable** key
-   (Project Settings > API Keys). Never use the secret / service_role key.
-5. Restart Expo with `npx expo start -c`.
-
-Accounts made in local mode stay on that device; make new accounts once Supabase is on.
+Accounts, classes, quiz sets, live games and scores are saved in an on-device SQLite database
+(`expo-sqlite`). Passwords are salted and hashed (`expo-crypto`). Data stays on the device.
 
 Teachers write their own questions in the question editor (type them, import CSV, or start from a
 subject's sample questions). A set with no questions yet plays its sample bank.
@@ -83,8 +64,7 @@ Every class has one 6 character code that students enter once. The ready-made op
 ## Layout
 
 - `src/app/` routes (every file is a screen)
-- `src/db/` SQLite schema and seed data, queries (local), `remote.ts` (Supabase), password hashing, live query hook
-- `src/lib/supabase.ts` Supabase client; `supabase/schema.sql` the Supabase database setup
+- `src/db/` SQLite schema and seed data, queries, password hashing, live query hook
 - `src/components/use-quiz.tsx` runs a quiz set inside a game (answer, Next question, mistakes, coins, results)
 - `src/components/game-ui.tsx` shared game pieces: question with A to D choices, reading countdown, arcade buttons
 - `src/components/controls.tsx` arcade D-pad with key labels and press animation
